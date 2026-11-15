@@ -23,7 +23,7 @@ public class Program
             new StatementChainFactory(expressionParser)
         );
 
-        var json = File.ReadAllText("program.json");
+        var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "program.json"));
 
         using JsonDocument document = JsonDocument.Parse(json);
 
