@@ -14,7 +14,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Compiler\Compiler.csproj" />
-    <ProjectReference Include="..\VirtualMachine\VirtualMachine\VirtualMachine.csproj" />
+    <ProjectReference Include="..\VirtualMachine\VirtualMachine.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>
