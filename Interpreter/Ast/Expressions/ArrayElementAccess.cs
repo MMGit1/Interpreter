@@ -8,7 +8,19 @@ public sealed class ArrayElementAccess(IExpression array, IExpression index) : I
 {
     public IValue Evaluate(InterpreterContext context)
     {
-        return GetArray(context).Get(GetIndex(context));
+        IValue value = array.Evaluate(context);
+
+        if (value is ArrayValue arrayValue)
+        {
+            return arrayValue.Get(GetIndex(context));
+        }
+
+        if (value is StringValue stringValue)
+        {
+            return new StringValue(stringValue.Value[GetIndex(context)].ToString());
+        }
+
+        throw new InvalidValueTypeException("Array or string value expected");
     }
 
     public void SetValue(InterpreterContext context, IValue value)

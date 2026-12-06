@@ -8,11 +8,18 @@ public sealed class ArrayLength(IExpression array) : IExpression
 {
     public IValue Evaluate(InterpreterContext context)
     {
-        if (array.Evaluate(context) is not ArrayValue arrayValue)
+        IValue value = array.Evaluate(context);
+
+        if (value is ArrayValue arrayValue)
         {
-            throw new InvalidValueTypeException("Array value expected");
+            return new IntegerValue(arrayValue.Length);
         }
 
-        return new IntegerValue(arrayValue.Length);
+        if (value is StringValue stringValue)
+        {
+            return new IntegerValue(stringValue.Value.Length);
+        }
+
+        throw new InvalidValueTypeException("Array or string value expected");
     }
 }

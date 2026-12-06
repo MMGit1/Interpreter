@@ -1,10 +1,10 @@
 namespace Interpreter.Ast.Expressions.BinaryExpressions;
 
 public sealed class GreaterOrEqual(IExpression left, IExpression right)
-    : IntegerBinaryExpression(left, right)
+    : ComparisonBinaryExpression(left, right)
 {
-    protected override int Apply(int left, int right)
+    protected override int Apply(int comparison)
     {
-        return left >= right ? 1 : 0;
+        return comparison >= 0 ? 1 : 0;
     }
 }

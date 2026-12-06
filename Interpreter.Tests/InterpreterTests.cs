@@ -678,6 +678,134 @@ public class InterpreterTests
         Assert.Equal($"21{Environment.NewLine}", output);
     }
 
+    [Theory]
+    [InlineData("hello", 5)]
+    [InlineData("", 0)]
+    public void StringLengthWritesCharacterCount(string value, int expected)
+    {
+        var json = $$"""
+                     {
+                       "write": {
+                         "length": { "string": "{{value}}" }
+                       }
+                     }
+                     """;
+
+        var output = Execute(json);
+
+        Assert.Equal($"{expected}{Environment.NewLine}", output);
+    }
+
+    [Theory]
+    [InlineData(0, "h")]
+    [InlineData(4, "o")]
+    public void StringElementCanBeRead(int index, string expected)
+    {
+        var json = $$"""
+                     {
+                       "write": {
+                         "index": {
+                           "array": { "string": "hello" },
+                           "index": { "const": {{index}} }
+                         }
+                       }
+                     }
+                     """;
+
+        var output = Execute(json);
+
+        Assert.Equal($"{expected}{Environment.NewLine}", output);
+    }
+
+    [Theory]
+    [InlineData("ab", "cd", "abcd")]
+    [InlineData("", "ab", "ab")]
+    public void StringsCanBeConcatenated(string left, string right, string expected)
+    {
+        var json = $$"""
+                     {
+                       "write": {
+                         "binop": "+",
+                         "left": { "string": "{{left}}" },
+                         "right": { "string": "{{right}}" }
+                       }
+                     }
+                     """;
+
+        var output = Execute(json);
+
+        Assert.Equal($"{expected}{Environment.NewLine}", output);
+    }
+
+    [Fact]
+    public void ArraysCanBeConcatenated()
+    {
+        const string json = """
+                            {
+                              "write": {
+                                "binop": "+",
+                                "left": { "array": [{ "const": 1 }, { "const": 2 }] },
+                                "right": { "array": [{ "const": 3 }] }
+                              }
+                            }
+                            """;
+
+        var output = Execute(json);
+
+        Assert.Equal($"[1; 2; 3]{Environment.NewLine}", output);
+    }
+
+    [Theory]
+    [InlineData("<", "abc", "abd", 1)]
+    [InlineData("<", "abd", "abc", 0)]
+    [InlineData("<", "ab", "abc", 1)]
+    [InlineData("<=", "abc", "abc", 1)]
+    [InlineData("<=", "abd", "abc", 0)]
+    [InlineData(">", "abd", "abc", 1)]
+    [InlineData(">", "abc", "abc", 0)]
+    [InlineData(">=", "abc", "abc", 1)]
+    [InlineData(">=", "abc", "abd", 0)]
+    public void StringComparisonOperatorsReturnZeroOrOne(
+        string operation,
+        string left,
+        string right,
+        int expected)
+    {
+        var json = $$"""
+                     {
+                       "write": {
+                         "binop": "{{operation}}",
+                         "left": { "string": "{{left}}" },
+                         "right": { "string": "{{right}}" }
+                       }
+                     }
+                     """;
+
+        var output = Execute(json);
+
+        Assert.Equal($"{expected}{Environment.NewLine}", output);
+    }
+
+    [Theory]
+    [InlineData("+")]
+    [InlineData("<")]
+    public void IntegerAndStringOperandsThrowException(string operation)
+    {
+        var json = $$"""
+                     {
+                       "write": {
+                         "binop": "{{operation}}",
+                         "left": { "const": 1 },
+                         "right": { "string": "hello" }
+                       }
+                     }
+                     """;
+
+        Assert.Throws<InvalidValueTypeException>(
+            () => Execute(json)
+        );
+    }
+
     private static string Execute(
         string json,
         string input = "")
