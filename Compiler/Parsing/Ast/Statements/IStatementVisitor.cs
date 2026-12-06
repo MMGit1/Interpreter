@@ -12,4 +12,5 @@ public interface IStatementVisitor
     void Visit(DoWhileNode node);
     void Visit(ForNode node);
     void Visit(SkipNode node);
+    void Visit(SwitchNode node);
 }

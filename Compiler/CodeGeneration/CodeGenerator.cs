@@ -1,6 +1,7 @@
 using Compiler.Parsing;
 using Compiler.Parsing.Ast;
 using Compiler.Parsing.Ast.Expressions;
+using Compiler.Parsing.Ast.Patterns;
 using Compiler.Parsing.Ast.Statements;
 
 namespace Compiler.CodeGeneration;
@@ -134,6 +135,106 @@ public sealed class CodeGenerator : ICodeGenerator, IStatementVisitor, IExpressi
 
     public void Visit(SkipNode node)
     {
+    }
+
+    public void Visit(SwitchNode node)
+    {
+        var endLabel = NewLabel("switch_end");
+        node.Scrutinee.Accept(this);
+
+        foreach (var branch in node.Branches)
+        {
+            var nextLabel = NewLabel("switch_next");
+            var bindings = new List<(string Name, int[] Path)>();
+            EmitPattern(branch.Pattern, [], nextLabel, bindings);
+
+            Emit("SCOPE");
+
+            foreach (var binding in bindings)
+            {
+                EmitPatternValue(binding.Path);
+                Emit("ST", binding.Name);
+            }
+
+            Emit("DROP");
+            Emit("ENTER");
+            branch.Statement.Accept(this);
+            Emit("LEAVE");
+            Emit("JMP", endLabel);
+            EmitLabel(nextLabel);
+        }
+
+        Emit("DROP");
+        Emit("MF");
+        EmitLabel(endLabel);
+    }
+
+    private void EmitPattern(
+        IPatternNode pattern,
+        int[] path,
+        string nextLabel,
+        List<(string Name, int[] Path)> bindings)
+    {
+        switch (pattern)
+        {
+            case WildcardPatternNode:
+                break;
+            case BindPatternNode binding:
+                EmitPattern(binding.Pattern, path, nextLabel, bindings);
+                bindings.Add((binding.Name, path));
+                break;
+            case LiteralPatternNode literal:
+                EmitPatternValue(path);
+                literal.Expression.Accept(this);
+                Emit("BINOP", "==");
+                Emit("JZ", nextLabel);
+                break;
+            case TypePatternNode type:
+                EmitPatternValue(path);
+                Emit("PATT", type.Type);
+                Emit("JZ", nextLabel);
+                break;
+            case ArrayPatternNode array:
+                EmitPatternValue(path);
+                Emit("PATT", "#array");
+                Emit("JZ", nextLabel);
+                EmitPatternValue(path);
+                Emit("LENGTH");
+                Emit("CONST", array.Patterns.Count);
+                Emit("BINOP", "==");
+                Emit("JZ", nextLabel);
+                EmitPatternElements(array.Patterns, path, nextLabel, bindings);
+                break;
+            case SExpressionPatternNode sexp:
+                EmitPatternValue(path);
+                _instructions.Add(new TagPatternInstruction(sexp.Name, sexp.Patterns.Count));
+                Emit("JZ", nextLabel);
+                EmitPatternElements(sexp.Patterns, path, nextLabel, bindings);
+                break;
+        }
+    }
+
+    private void EmitPatternElements(
+        IReadOnlyList<IPatternNode> patterns,
+        int[] path,
+        string nextLabel,
+        List<(string Name, int[] Path)> bindings)
+    {
+        for (int i = 0; i < patterns.Count; i++)
+        {
+            EmitPattern(patterns[i], [.. path, i], nextLabel, bindings);
+        }
+    }
+
+    private void EmitPatternValue(int[] path)
+    {
+        Emit("DUP");
+
+        foreach (int index in path)
+        {
+            Emit("CONST", index);
+            Emit("ELEM");
+        }
     }
 
     public void Visit(ConstantNode node)

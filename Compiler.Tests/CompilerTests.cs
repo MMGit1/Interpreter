@@ -250,6 +250,205 @@ public class CompilerTests
         Assert.Equal(["2", "2"], ReadLines(output));
     }
 
+    [Fact]
+    public void CompileMatchesNestedPatternsInOrder()
+    {
+        const string source = """
+                              {
+                                  x = 10;
+                                  switch (Node([1, 2], "abc")) {
+                                      case Other(x) -> write(0)
+                                    | case Node([x], _) -> write(0)
+                                    | case Node([x, 3], _) -> write(0)
+                                    | case Node([x, y], "abc") -> write(x + y); x = 5; result = x
+                                    | case _ -> write(0)
+                                  }
+                                  write(x);
+                                  write(result);
+                              }
+                              """;
+
+        Assert.Equal(["3", "10", "5"], ReadLines(CompileAndExecute(source)));
+    }
+
+    [Fact]
+    public void CompileMatchesTypesLiteralsAndAliases()
+    {
+        const string source = """
+                              {
+                                  switch ("a") {
+                                      case #int -> write(0)
+                                    | case 'b' -> write(0)
+                                    | case s@'a' -> write(s)
+                                  }
+                                  switch ([1, 2]) {
+                                      case a@#array -> write(a.length)
+                                  }
+                                  switch (Nil) {
+                                      case n@#sexp -> write(n)
+                                  }
+                                  switch (7) {
+                                      case x@#int -> write(x)
+                                  }
+                                  switch ("text") {
+                                      case s@#string -> write(s)
+                                  }
+                                  switch (8) {
+                                      case 8 -> write(8)
+                                  }
+                              }
+                              """;
+
+        Assert.Equal(["a", "2", "Nil", "7", "text", "8"], ReadLines(CompileAndExecute(source)));
+    }
+
+    [Fact]
+    public void CompileDoesNotLeakFailedBindingsOrNestedScopes()
+    {
+        const string source = """
+                              {
+                                  x = 10;
+                                  switch ([2, 3]) {
+                                      case [x, 4] -> write(0)
+                                    | case _ -> write(x)
+                                  }
+                                  switch (1) {
+                                      case x -> {
+                                          switch (2) { case x -> write(x) }
+                                          write(x)
+                                      }
+                                  }
+                                  write(x);
+                              }
+                              """;
+
+        Assert.Equal(["10", "2", "1", "10"], ReadLines(CompileAndExecute(source)));
+    }
+
+    [Fact]
+    public void CompileMatchesListLiteralsAndRightAssociativeCons()
+    {
+        const string source = """
+                              {
+                                  list = 1 : 2 : {};
+                                  switch (list) {
+                                      case {x, y} -> write(x + y)
+                                    | case _ -> write(0)
+                                  }
+                                  write(list);
+                                  write(list == {1, 2});
+                                  write(list != {1, 3});
+                              }
+                              """;
+
+        Assert.Equal(["3", "{1, 2}", "1", "1"], ReadLines(CompileAndExecute(source)));
+    }
+
+    [Fact]
+    public void CompileThrowsWhenNoPatternMatches()
+    {
+        const string source = "{ switch (1) { case #array -> skip } }";
+
+        Assert.Throws<InvalidOperationException>(() => CompileAndExecute(source));
+    }
+
+    [Theory]
+    [InlineData("{ switch (1) { case #unknown -> skip } }")]
+    [InlineData("{ switch (1) { case _ skip } }")]
+    [InlineData("{ switch (1) { case [x,] -> skip } }")]
+    public void CompileRejectsInvalidPatterns(string source)
+    {
+        Assert.IsType<CompilationResult.Failure>(CreateCompiler().Compile(source));
+    }
+
+    [Fact]
+    public void CompileComparesCyclicArraysWithoutRecursionOverflow()
+    {
+        const string source = """
+                              {
+                                  a = [0]; b = [0];
+                                  a[0] = a; b[0] = b;
+                                  write(a == b);
+                                  b[0] = 1;
+                                  write(a != b);
+                              }
+                              """;
+
+        Assert.Equal(["1", "1"], ReadLines(CompileAndExecute(source)));
+    }
+
+    [Theory]
+    [InlineData("{1, 2, 3}", "{3, 2, 1}")]
+    [InlineData("{}", "{}")]
+    public void CompileReversesList(string input, string expected)
+    {
+        const string source = """
+                              {
+                                read (list);
+
+                                cont = 1;
+                                rev = {};
+
+                                while (list != {}) {
+                                  switch (list) {
+                                    case h : tl -> rev = h : rev; list = tl
+                                  }
+                                }
+
+                                write (rev)
+                              }
+                              """;
+
+        AssertSingleLine(expected, CompileAndExecute(source, input));
+    }
+
+    [Theory]
+    [InlineData("Node(1, [\"x\", 2])", "[sexp [1, array [x, 2]]]")]
+    [InlineData("42", "[42]")]
+    public void CompileFormatsNestedValues(string input, string expected)
+    {
+        const string source = """
+                              {
+                                  read(smth);
+                                  buf = "[";
+                                  stack = {[[smth], 0]};
+
+                                  while (stack != {}) {
+                                      switch (stack) {
+                                          case [vector, pos]:tl ->
+                                              if (pos >= vector.length) {
+                                                  buf += "]";
+                                                  stack = tl
+                                              }
+                                              else {
+                                                  if (pos < vector.length && pos > 0) {
+                                                      buf += ", ";
+                                                  }
+
+                                                  current = vector[pos];
+                                                  pos += 1;
+
+                                                  switch (current) {
+                                                      case x@#int -> buf += x; stack = [vector, pos]:tl
+                                                    | case s@#string -> buf += s; stack = [vector, pos]:tl
+                                                    | case a@#array ->
+                                                          buf += "array [";
+                                                          stack = [a, 0]:[vector, pos]:tl
+                                                    | case s@#sexp ->
+                                                          buf += "sexp [";
+                                                          stack = [s, 0]:[vector, pos]:tl
+                                                  }
+                                              }
+                                      }
+                                  }
+
+                                  write(buf)
+                              }
+                              """;
+
+        AssertSingleLine(expected, CompileAndExecute(source, input));
+    }
+
     private static global::Compiler.SourceCompiler CreateCompiler()
     {
         return new global::Compiler.SourceCompiler(

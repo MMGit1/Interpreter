@@ -25,6 +25,9 @@ public sealed class StatementParserChainFactory : IStatementParserChainFactory
                 parser => parser.IsCurrent("if"),
                 parser => parser.ParseIf()))
             .AddNext(new StatementParserLink(
+                parser => parser.IsCurrent("switch"),
+                parser => parser.ParseSwitch()))
+            .AddNext(new StatementParserLink(
                 parser => parser.IsCurrent("skip"),
                 parser => parser.ParseSkip()))
             .AddNext(new StatementParserLink(

@@ -319,6 +319,86 @@ public class ProgramExecutionTests
         Assert.Throws<FormatException>(() => Execute(source, input));
     }
 
+    [Theory]
+    [InlineData("#int", "42", "1")]
+    [InlineData("#string", "42", "0")]
+    [InlineData("#string", "\"hello\"", "1")]
+    [InlineData("#array", "[1, 2]", "1")]
+    [InlineData("#sexp", "Node(1)", "1")]
+    [InlineData("#sexp", "[1, 2]", "0")]
+    public void ExecuteChecksPatternTypes(string pattern, string input, string expected)
+    {
+        var source = $$"""
+                         ["READ", { "PATT": "{{pattern}}" }, "WRITE"]
+                         """;
+
+        AssertSingleLine(expected, Execute(source, input));
+    }
+
+    [Theory]
+    [InlineData("Node(1, 2)", "1")]
+    [InlineData("Node(1)", "0")]
+    [InlineData("Other(1, 2)", "0")]
+    [InlineData("[1, 2]", "0")]
+    public void ExecuteChecksConstructorNameAndArity(string input, string expected)
+    {
+        const string source = """
+                              ["READ", { "PATT": ["Tag", "Node", 2] }, "WRITE"]
+                              """;
+
+        AssertSingleLine(expected, Execute(source, input));
+    }
+
+    [Fact]
+    public void ExecuteDuplicatesAndDropsStackValues()
+    {
+        const string source = """
+                              [{ "CONST": 5 }, "DUP", "DUP", "DROP", { "BINOP": "+" }, "WRITE"]
+                              """;
+
+        AssertSingleLine("10", Execute(source));
+    }
+
+    [Fact]
+    public void ExecuteRestoresBindingsAndKeepsOrdinaryAssignments()
+    {
+        const string source = """
+                              [
+                                { "CONST": 10 }, { "ST": "x" },
+                                "SCOPE", { "CONST": 1 }, { "ST": "x" }, "ENTER",
+                                { "CONST": 2 }, { "ST": "x" },
+                                "SCOPE", { "CONST": 3 }, { "ST": "x" }, "ENTER",
+                                { "LD": "x" }, "WRITE", "LEAVE",
+                                { "LD": "x" }, "WRITE",
+                                { "CONST": 9 }, { "ST": "y" }, "LEAVE",
+                                { "LD": "x" }, "WRITE", { "LD": "y" }, "WRITE"
+                              ]
+                              """;
+
+        Assert.Equal(string.Join(Environment.NewLine, "3", "2", "10", "9", ""), Execute(source));
+    }
+
+    [Theory]
+    [InlineData("[\"ENTER\"]")]
+    [InlineData("[\"LEAVE\"]")]
+    [InlineData("[\"SCOPE\"]")]
+    [InlineData("[\"SCOPE\",\"ENTER\"]")]
+    [InlineData("[\"SCOPE\",\"SCOPE\"]")]
+    [InlineData("[\"MF\"]")]
+    public void ExecuteRejectsInvalidMatchingInstructions(string source)
+    {
+        Assert.Throws<InvalidOperationException>(() => Execute(source));
+    }
+
+    [Theory]
+    [InlineData("{1, 2, 3}", "{1, 2, 3}")]
+    [InlineData("{}", "{}")]
+    [InlineData("{[1, 2], Node(3)}", "{[1; 2], Node(3)}")]
+    public void ExecuteReadsAndWritesLists(string input, string expected)
+    {
+        AssertSingleLine(expected, Execute("[\"READ\",\"WRITE\"]", input));
+    }
+
     private static string Execute(string source, string input = "")
     {
         using var inputReader = new StringReader(input);

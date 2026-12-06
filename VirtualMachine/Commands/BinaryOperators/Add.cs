@@ -16,11 +16,21 @@ public class Add : IBinaryOperation
             return new StringValue(leftString.Value + rightString.Value);
         }
 
+        if (left is StringValue text && right is IntegerValue number)
+        {
+            return new StringValue(text.Value + number.Format());
+        }
+
+        if (left is IntegerValue integer && right is StringValue suffix)
+        {
+            return new StringValue(integer.Format() + suffix.Value);
+        }
+
         if (left is ArrayValue leftArray && right is ArrayValue rightArray)
         {
             return leftArray.Concat(rightArray);
         }
 
-        throw new InvalidOperationException("Two integers, strings or arrays expected");
+        throw new InvalidOperationException("Two integers, two arrays, or a string with a string or integer expected");
     }
 }

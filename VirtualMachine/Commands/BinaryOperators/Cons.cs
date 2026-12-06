@@ -6,11 +6,11 @@ public sealed class Cons : IBinaryOperation
 {
     public IValue Apply(IValue left, IValue right)
     {
-        if (right is not ArrayValue array)
+        if (right is ArrayValue array)
         {
-            throw new InvalidOperationException("Array value expected");
+            return array.Prepend(left);
         }
 
-        return array.Prepend(left);
+        return new SExpressionValue("cons", [left, right]);
     }
 }

@@ -788,9 +788,9 @@ public class InterpreterTests
     }
 
     [Theory]
-    [InlineData("+")]
     [InlineData("<")]
-    public void IntegerAndStringOperandsThrowException(string operation)
+    [InlineData("-")]
+    public void UnsupportedIntegerAndStringOperationsThrowException(string operation)
     {
         var json = $$"""
                      {
@@ -1174,6 +1174,54 @@ public class InterpreterTests
         var parser = new PatternParser();
 
         Assert.IsType<PatternParseResult.Failure>(parser.Parse(document.RootElement));
+    }
+
+    [Theory]
+    [InlineData("{ \"string\": \"x\" }", "{ \"const\": 42 }", "x42")]
+    [InlineData("{ \"const\": 42 }", "{ \"string\": \"x\" }", "42x")]
+    public void IntegerAndStringCanBeConcatenated(string left, string right, string expected)
+    {
+        var json = $$"""
+                     {
+                       "write": {
+                         "binop": "+",
+                         "left": {{left}},
+                         "right": {{right}}
+                       }
+                     }
+                     """;
+
+        Assert.Equal($"{expected}{Environment.NewLine}", Execute(json));
+    }
+
+    [Theory]
+    [InlineData("==", "[1, Node(2)]", "[1, Node(2)]", "1")]
+    [InlineData("==", "[1, Node(2)]", "[1, Node(3)]", "0")]
+    [InlineData("!=", "{1, 2}", "{1, 2}", "0")]
+    [InlineData("!=", "Node(1)", "Other(1)", "1")]
+    public void ComplexValuesAreComparedByContents(string operation, string left, string right, string expected)
+    {
+        var json = $$"""
+                     {
+                       "seq": {
+                         "left": { "read": "left" },
+                         "right": {
+                           "seq": {
+                             "left": { "read": "right" },
+                             "right": {
+                               "write": {
+                                 "binop": "{{operation}}",
+                                 "left": { "var": "left" },
+                                 "right": { "var": "right" }
+                               }
+                             }
+                           }
+                         }
+                       }
+                     }
+                     """;
+
+        Assert.Equal($"{expected}{Environment.NewLine}", Execute(json, $"{left}\n{right}"));
     }
 
     private static string Execute(

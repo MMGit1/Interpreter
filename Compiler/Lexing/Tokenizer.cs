@@ -167,10 +167,10 @@ public sealed class Tokenizer : ITokenizer
     }
 
     private static bool IsTwoCharacterToken(string text) =>
-        text is "!!" or "&&" or "==" or "!=" or "<=" or ">=" or "+=" or "-=" or "*=" or "/=" or "%=";
+        text is "!!" or "&&" or "==" or "!=" or "<=" or ">=" or "+=" or "-=" or "*=" or "/=" or "%=" or "->";
 
     private static bool IsSingleCharacterToken(char character) =>
-        character is '{' or '}' or '[' or ']' or '(' or ')' or ';' or ',' or '.' or ':' or '=' or '<' or '>' or '+' or '-' or '*' or '/' or '%';
+        character is '{' or '}' or '[' or ']' or '(' or ')' or ';' or ',' or '.' or ':' or '=' or '<' or '>' or '+' or '-' or '*' or '/' or '%' or '_' or '@' or '#' or '|';
 
     private static char? Peek(string source, int index) => index + 1 < source.Length ? source[index + 1] : null;
 

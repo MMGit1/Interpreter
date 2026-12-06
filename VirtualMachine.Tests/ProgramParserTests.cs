@@ -107,6 +107,17 @@ public class ProgramParserTests
         Assert.IsType<SExpression>(success.Commands.Single());
     }
 
+    [Theory]
+    [InlineData("[\"PATT\"]")]
+    [InlineData("[{\"PATT\":\"#unknown\"}]")]
+    [InlineData("[{\"PATT\":[\"Tag\",\"Node\"]}]")]
+    [InlineData("[{\"PATT\":[\"Tag\",\"Node\",-1]}]")]
+    [InlineData("[{\"PATT\":[\"#int\",2]}]")]
+    public void ParseRejectsInvalidPatternArguments(string source)
+    {
+        Assert.IsType<ProgramParsingResult.Failure>(Parse(source));
+    }
+
     private static ProgramParsingResult Parse(string source)
     {
         var parser = new ProgramParser(new CommandChainFactory());

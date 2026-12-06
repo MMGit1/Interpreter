@@ -1,6 +1,7 @@
 using Compiler.Lexing;
 using Compiler.Parsing.Ast;
 using Compiler.Parsing.Ast.Expressions;
+using Compiler.Parsing.Ast.Patterns;
 using Compiler.Parsing.Ast.Statements;
 using Compiler.Parsing.Operators;
 using Compiler.Parsing.Results;
@@ -185,6 +186,135 @@ public sealed class SourceParser(
         return new IfNode(condition, then, otherwise);
     }
 
+    public SwitchNode ParseSwitch()
+    {
+        Advance();
+        var scrutinee = ParseCondition();
+        Consume("{", "'{' expected");
+        var branches = new List<SwitchBranchNode>();
+
+        do
+        {
+            Consume("case", "'case' expected");
+            var pattern = ParsePattern();
+            Consume("->", "'->' expected");
+            var statements = new List<IStatementNode>();
+
+            do
+            {
+                statements.Add(ParseStatement());
+            }
+            while (!Check("|") && !Check("}"));
+
+            branches.Add(new SwitchBranchNode(pattern, new BlockNode(statements)));
+        }
+        while (Match("|"));
+
+        Consume("}", "'}' expected");
+        OptionalSemicolon();
+        return new SwitchNode(scrutinee, branches);
+    }
+
+    private IPatternNode ParsePattern()
+    {
+        var pattern = ParsePatternPrimary();
+
+        return Match(":")
+            ? new SExpressionPatternNode("cons", [pattern, ParsePattern()])
+            : pattern;
+    }
+
+    private IPatternNode ParsePatternPrimary()
+    {
+        if (Match("_"))
+        {
+            return new WildcardPatternNode();
+        }
+
+        if (Match("#"))
+        {
+            if (Current.Text is not ("int" or "string" or "array" or "sexp"))
+            {
+                throw Error("Unknown pattern type");
+            }
+
+            return new TypePatternNode("#" + Advance().Text);
+        }
+
+        if (IsIdentifier(Current.Text))
+        {
+            string name = Advance().Text;
+            var pattern = Match("@") ? ParsePattern() : new WildcardPatternNode();
+            return new BindPatternNode(name, pattern);
+        }
+
+        if (int.TryParse(Current.Text, out int value))
+        {
+            Advance();
+            return new LiteralPatternNode(new ConstantNode(value));
+        }
+
+        if (IsString(Current.Text))
+        {
+            return new LiteralPatternNode(new StringNode(JsonSerializer.Deserialize<string>(Advance().Text)!));
+        }
+
+        if (IsCharacter(Current.Text))
+        {
+            return new LiteralPatternNode(new StringNode(ParseCharacter(Advance().Text)));
+        }
+
+        if (IsUpperIdentifier(Current.Text))
+        {
+            string name = Advance().Text;
+            return new SExpressionPatternNode(name, Match("(") ? ParsePatternElements(")") : []);
+        }
+
+        if (Match("["))
+        {
+            return new ArrayPatternNode(ParsePatternElements("]"));
+        }
+
+        if (Match("{"))
+        {
+            var elements = ParsePatternElements("}");
+            IPatternNode result = new SExpressionPatternNode("nil", []);
+
+            for (int i = elements.Count - 1; i >= 0; i--)
+            {
+                result = new SExpressionPatternNode("cons", [elements[i], result]);
+            }
+
+            return result;
+        }
+
+        if (Match("("))
+        {
+            var pattern = ParsePattern();
+            Consume(")", "')' expected");
+            return pattern;
+        }
+
+        return Fail<IPatternNode>("Pattern expected");
+    }
+
+    private IReadOnlyList<IPatternNode> ParsePatternElements(string end)
+    {
+        var patterns = new List<IPatternNode>();
+
+        if (!Check(end))
+        {
+            do
+            {
+                patterns.Add(ParsePattern());
+            }
+            while (Match(","));
+        }
+
+        Consume(end, $"'{end}' expected");
+        return patterns;
+    }
+
     public SkipNode ParseSkip()
     {
         Advance();
@@ -230,12 +360,29 @@ public sealed class SourceParser(
 
     private IExpressionNode ParseRelation()
     {
-        return ParseBinary(ParseAdditive, ["<", "<=", ">", ">="]);
+        return ParseBinary(ParseCons, ["<", "<=", ">", ">="]);
+    }
+
+    private IExpressionNode ParseCons()
+    {
+        var expression = ParseAdditive();
+
+        if (Match(":"))
+        {
+            if (!_operatorCatalog.TryGetBinary(":", out var operation))
+            {
+                throw Error("Binary operator expected");
+            }
+
+            return new BinaryNode(expression, operation, ParseCons());
+        }
+
+        return expression;
     }
 
     private IExpressionNode ParseAdditive()
     {
-        return ParseBinary(ParseMultiplicative, [":", "+", "-"]);
+        return ParseBinary(ParseMultiplicative, ["+", "-"]);
     }
 
     private IExpressionNode ParseMultiplicative()
@@ -295,6 +442,11 @@ public sealed class SourceParser(
         if (Match("["))
         {
             return ParseArrayLiteral();
+        }
+
+        if (Match("{"))
+        {
+            return ParseListLiteral();
         }
 
         if (Match("("))
@@ -358,6 +510,30 @@ public sealed class SourceParser(
 
             return expression;
         }
+    }
+
+    private IExpressionNode ParseListLiteral()
+    {
+        var elements = new List<IExpressionNode>();
+
+        if (!Check("}"))
+        {
+            do
+            {
+                elements.Add(ParseExpression());
+            }
+            while (Match(","));
+        }
+
+        Consume("}", "'}' expected");
+        IExpressionNode result = new SExpressionNode("nil", []);
+
+        for (int i = elements.Count - 1; i >= 0; i--)
+        {
+            result = new SExpressionNode("cons", [elements[i], result]);
+        }
+
+        return result;
     }
 
     private ArrayNode ParseArrayLiteral()

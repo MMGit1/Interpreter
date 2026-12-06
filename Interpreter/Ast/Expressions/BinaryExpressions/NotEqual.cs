@@ -7,10 +7,6 @@ public class NotEqual(IExpression left, IExpression right)
 {
     protected override IValue Apply(IValue leftValue, IValue rightValue)
     {
-        bool equal = Equals(leftValue, rightValue) ||
-                     leftValue is SExpressionValue { IsEmptyList: true } &&
-                     rightValue is SExpressionValue { IsEmptyList: true };
-
-        return new IntegerValue(!equal ? 1 : 0);
+        return new IntegerValue(!ValueEquality.AreEqual(leftValue, rightValue) ? 1 : 0);
     }
 }

@@ -15,6 +15,11 @@ public class VirtualMachine
             context.ProgramCounter++;
             command.Execute(context);
         }
+
+        if (context.HasOpenScopes)
+        {
+            throw new InvalidOperationException("Unclosed scope");
+        }
     }
 
     private static void RegisterLabels(
