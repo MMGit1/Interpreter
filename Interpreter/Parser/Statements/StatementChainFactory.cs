@@ -16,6 +16,7 @@ public class StatementChainFactory(
             .AddNext(new WriteLink(expressionParser))
             .AddNext(new SkipLink())
             .AddNext(new IfLink(parser, expressionParser))
+            .AddNext(new SwitchLink(parser, expressionParser))
             .AddNext(new WhileLink(parser, expressionParser))
             .AddNext(new DoWhileLink(parser, expressionParser));
     }

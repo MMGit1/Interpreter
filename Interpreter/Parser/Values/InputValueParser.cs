@@ -53,6 +53,12 @@ public sealed class InputValueParser(TextReader input)
             return new ArrayValue(ParseElements(']'));
         }
 
+        if (current == '{')
+        {
+            _position++;
+            return SExpressionValue.CreateList(ParseElements('}'));
+        }
+
         if (current is '"' or '\'')
         {
             string value = ParseString(current);

@@ -15,9 +15,25 @@ public sealed class SExpressionLink(IExpressionParser expressionParser)
             return Next(element);
         }
 
-        if (!sexpElement.TryGetProperty("name", out JsonElement nameElement) ||
-            !sexpElement.TryGetProperty("arguments", out JsonElement argumentsElement) ||
-            nameElement.ValueKind != JsonValueKind.String ||
+        JsonElement nameElement;
+        JsonElement argumentsElement;
+
+        if (sexpElement.ValueKind == JsonValueKind.String)
+        {
+            nameElement = sexpElement;
+            element.TryGetProperty("args", out argumentsElement);
+        }
+        else if (sexpElement.ValueKind == JsonValueKind.Object)
+        {
+            sexpElement.TryGetProperty("name", out nameElement);
+            sexpElement.TryGetProperty("arguments", out argumentsElement);
+        }
+        else
+        {
+            return new ExpressionParseResult.Failure("Invalid S-expression");
+        }
+
+        if (nameElement.ValueKind != JsonValueKind.String ||
             argumentsElement.ValueKind != JsonValueKind.Array)
         {
             return new ExpressionParseResult.Failure(

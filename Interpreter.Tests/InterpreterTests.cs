@@ -3,6 +3,7 @@ using Interpreter.Context;
 using Interpreter.Exceptions;
 using Interpreter.Parser.BinaryOperations;
 using Interpreter.Parser.Expressions;
+using Interpreter.Parser.Patterns;
 using Interpreter.Parser.Results;
 using Interpreter.Parser.Statements;
 
@@ -920,6 +921,259 @@ public class InterpreterTests
                             """;
 
         Assert.Throws<FormatException>(() => Execute(json, input));
+    }
+
+    [Theory]
+    [InlineData("7", "#int", "1")]
+    [InlineData("\"abc\"", "#string", "1")]
+    [InlineData("[1, 2]", "#array", "1")]
+    [InlineData("Node(1)", "#sexp", "1")]
+    [InlineData("7", "#string", "0")]
+    [InlineData("\"abc\"", "#array", "0")]
+    public void SwitchMatchesValueType(string input, string pattern, string expected)
+    {
+        string json = $$"""
+                         {
+                           "seq": {
+                             "left": { "read": "x" },
+                             "right": {
+                               "switch": {
+                                 "scrutinee": { "var": "x" },
+                                 "branches": [
+                                   { "pattern": "{{pattern}}", "branch": { "write": { "const": 1 } } },
+                                   { "pattern": { "wildcard": [] }, "branch": { "write": { "const": 0 } } }
+                                 ]
+                               }
+                             }
+                           }
+                         }
+                         """;
+
+        Assert.Equal($"{expected}{Environment.NewLine}", Execute(json, input));
+    }
+
+    [Theory]
+    [InlineData("7", "7", "1")]
+    [InlineData("8", "7", "0")]
+    [InlineData("\"hello\"", "\"hello\"", "1")]
+    [InlineData("'a'", "\"a\"", "1")]
+    [InlineData("\"world\"", "\"hello\"", "0")]
+    [InlineData("[1, 2]", "{\"array\":[1,2]}", "1")]
+    [InlineData("[1, 2, 3]", "{\"array\":[1,2]}", "0")]
+    [InlineData("Node(1, [2])", "{\"sexp\":\"Node\",\"args\":[1,{\"array\":[2]}]}", "1")]
+    [InlineData("Other(1, [2])", "{\"sexp\":\"Node\",\"args\":[1,{\"array\":[2]}]}", "0")]
+    [InlineData("Node(1)", "{\"sexp\":\"Node\",\"args\":[]}", "0")]
+    [InlineData("{}", "{\"sexp\":\"nil\",\"args\":[]}", "1")]
+    public void SwitchMatchesLiteralsAndStructure(string input, string pattern, string expected)
+    {
+        string json = $$"""
+                         {
+                           "seq": {
+                             "left": { "read": "x" },
+                             "right": {
+                               "switch": {
+                                 "scrutinee": { "var": "x" },
+                                 "branches": [
+                                   { "pattern": {{pattern}}, "branch": { "write": { "const": 1 } } },
+                                   { "pattern": { "wildcard": [] }, "branch": { "write": { "const": 0 } } }
+                                 ]
+                               }
+                             }
+                           }
+                         }
+                         """;
+
+        Assert.Equal($"{expected}{Environment.NewLine}", Execute(json, input));
+    }
+
+    [Fact]
+    public void SwitchBindingsAreLocalAndFailedBranchesDoNotBind()
+    {
+        const string json = """
+                            {
+                              "seq": {
+                                "left": { "assn": { "dst": "x", "src": { "const": 9 } } },
+                                "right": {
+                                  "seq": {
+                                    "left": {
+                                      "switch": {
+                                        "scrutinee": { "array": [{ "const": 1 }, { "const": 2 }] },
+                                        "branches": [
+                                          {
+                                            "pattern": { "array": [{ "bind": { "name": "x", "pattern": "#int" } }, 0] },
+                                            "branch": { "write": { "const": 0 } }
+                                          },
+                                          {
+                                            "pattern": { "bind": { "name": "whole", "pattern": {
+                                              "array": [{ "wildcard": [] }, { "bind": { "name": "y", "pattern": "#int" } }]
+                                            } } },
+                                            "branch": {
+                                              "seq": {
+                                                "left": { "write": { "var": "x" } },
+                                                "right": {
+                                                  "seq": {
+                                                    "left": { "write": { "var": "whole" } },
+                                                    "right": { "assn": { "dst": "result", "src": { "var": "y" } } }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          },
+                                          { "pattern": { "wildcard": [] }, "branch": { "write": { "const": 0 } } }
+                                        ]
+                                      }
+                                    },
+                                    "right": { "write": { "var": "result" } }
+                                  }
+                                }
+                              }
+                            }
+                            """;
+
+        Assert.Equal($"9{Environment.NewLine}[1; 2]{Environment.NewLine}2{Environment.NewLine}", Execute(json));
+    }
+
+    [Fact]
+    public void NestedSwitchRestoresShadowedVariables()
+    {
+        const string json = """
+                            {
+                              "seq": {
+                                "left": { "assn": { "dst": "x", "src": { "const": 9 } } },
+                                "right": {
+                                  "seq": {
+                                    "left": {
+                                      "switch": {
+                                        "scrutinee": { "const": 1 },
+                                        "branches": [{
+                                          "pattern": { "bind": { "name": "x", "pattern": "#int" } },
+                                          "branch": {
+                                            "seq": {
+                                              "left": {
+                                                "switch": {
+                                                  "scrutinee": { "const": 2 },
+                                                  "branches": [{
+                                                    "pattern": { "bind": { "name": "x", "pattern": "#int" } },
+                                                    "branch": { "assn": { "dst": "x", "src": { "const": 3 } } }
+                                                  }]
+                                                }
+                                              },
+                                              "right": { "write": { "var": "x" } }
+                                            }
+                                          }
+                                        }]
+                                      }
+                                    },
+                                    "right": { "write": { "var": "x" } }
+                                  }
+                                }
+                              }
+                            }
+                            """;
+
+        Assert.Equal($"1{Environment.NewLine}9{Environment.NewLine}", Execute(json));
+    }
+
+    [Fact]
+    public void SwitchBindingIsNotVisibleAfterBranch()
+    {
+        const string json = """
+                            {
+                              "seq": {
+                                "left": {
+                                  "switch": {
+                                    "scrutinee": { "const": 1 },
+                                    "branches": [{
+                                      "pattern": { "bind": { "name": "x", "pattern": { "wildcard": [] } } },
+                                      "branch": "skip"
+                                    }]
+                                  }
+                                },
+                                "right": { "write": { "var": "x" } }
+                              }
+                            }
+                            """;
+
+        Assert.Throws<UndefinedVariableException>(() => Execute(json));
+    }
+
+    [Fact]
+    public void SwitchWithoutMatchingBranchThrows()
+    {
+        const string json = """
+                            {
+                              "switch": {
+                                "scrutinee": { "const": 1 },
+                                "branches": [{ "pattern": 2, "branch": "skip" }]
+                              }
+                            }
+                            """;
+
+        Assert.Throws<NoMatchingPatternException>(() => Execute(json));
+    }
+
+    [Theory]
+    [InlineData("{}", "{}")]
+    [InlineData("{1}", "{1}")]
+    [InlineData("{1, 2, 3}", "{3, 2, 1}")]
+    public void SwitchCanReverseList(string input, string expected)
+    {
+        const string json = """
+                            {
+                              "seq": {
+                                "left": { "read": "list" },
+                                "right": {
+                                  "seq": {
+                                    "left": { "assn": { "dst": "rev", "src": { "sexp": "nil", "args": [] } } },
+                                    "right": {
+                                      "seq": {
+                                        "left": {
+                                          "while": {
+                                            "cond": { "binop": "!=", "left": { "var": "list" }, "right": { "sexp": "nil", "args": [] } },
+                                            "body": {
+                                              "switch": {
+                                                "scrutinee": { "var": "list" },
+                                                "branches": [{
+                                                  "pattern": { "sexp": "cons", "args": [
+                                                    { "bind": { "name": "h", "pattern": { "wildcard": [] } } },
+                                                    { "bind": { "name": "tl", "pattern": { "wildcard": [] } } }
+                                                  ] },
+                                                  "branch": {
+                                                    "seq": {
+                                                      "left": { "assn": { "dst": "rev", "src": { "binop": ":", "left": { "var": "h" }, "right": { "var": "rev" } } } },
+                                                      "right": { "assn": { "dst": "list", "src": { "var": "tl" } } }
+                                                    }
+                                                  }
+                                                }]
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "right": { "write": { "var": "rev" } }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                            """;
+
+        Assert.Equal($"{expected}{Environment.NewLine}", Execute(json, input));
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"bind\":{\"name\":\"x\"}}")]
+    [InlineData("{\"array\":false}")]
+    [InlineData("{\"sexp\":\"Node\"}")]
+    [InlineData("{\"wildcard\":[1]}")]
+    public void PatternParserRejectsInvalidPatterns(string json)
+    {
+        using JsonDocument document = JsonDocument.Parse(json);
+
+        var parser = new PatternParser();
+
+        Assert.IsType<PatternParseResult.Failure>(parser.Parse(document.RootElement));
     }
 
     private static string Execute(
