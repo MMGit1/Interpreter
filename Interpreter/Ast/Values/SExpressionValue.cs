@@ -4,7 +4,19 @@ public sealed class SExpressionValue(
     string name,
     IReadOnlyList<IValue> arguments) : IValue
 {
-    private readonly IReadOnlyList<IValue> _arguments = arguments;
+    private readonly List<IValue> _arguments = arguments.ToList();
+
+    public int Length => _arguments.Count;
+
+    public IValue Get(int index)
+    {
+        return _arguments[index];
+    }
+
+    public void Set(int index, IValue value)
+    {
+        _arguments[index] = value;
+    }
 
     public string Format()
     {

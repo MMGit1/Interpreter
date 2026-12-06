@@ -17,25 +17,40 @@ public sealed class ArrayElementAccess(IExpression array, IExpression index) : I
 
         if (value is StringValue stringValue)
         {
-            return new StringValue(stringValue.Value[GetIndex(context)].ToString());
+            return stringValue.Get(GetIndex(context));
         }
 
-        throw new InvalidValueTypeException("Array or string value expected");
+        if (value is SExpressionValue sExpressionValue)
+        {
+            return sExpressionValue.Get(GetIndex(context));
+        }
+
+        throw new InvalidValueTypeException("Array, string or S-expression expected");
     }
 
     public void SetValue(InterpreterContext context, IValue value)
     {
-        GetArray(context).Set(GetIndex(context), value);
-    }
+        IValue destination = array.Evaluate(context);
 
-    private ArrayValue GetArray(InterpreterContext context)
-    {
-        if (array.Evaluate(context) is not ArrayValue arrayValue)
+        if (destination is ArrayValue arrayValue)
         {
-            throw new InvalidValueTypeException("Array value expected");
+            arrayValue.Set(GetIndex(context), value);
+            return;
         }
 
-        return arrayValue;
+        if (destination is StringValue stringValue)
+        {
+            stringValue.Set(GetIndex(context), value);
+            return;
+        }
+
+        if (destination is SExpressionValue sExpressionValue)
+        {
+            sExpressionValue.Set(GetIndex(context), value);
+            return;
+        }
+
+        throw new InvalidValueTypeException("Array, string or S-expression expected");
     }
 
     private int GetIndex(InterpreterContext context)

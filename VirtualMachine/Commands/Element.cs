@@ -12,11 +12,26 @@ public sealed class Element : ICommand
             throw new InvalidOperationException("Integer value expected");
         }
 
-        if (context.Pop() is not ArrayValue array)
+        IValue value = context.Pop();
+
+        if (value is ArrayValue array)
         {
-            throw new InvalidOperationException("Array value expected");
+            context.Push(array.Get(index.Value));
+            return;
         }
 
-        context.Push(array.Get(index.Value));
+        if (value is StringValue stringValue)
+        {
+            context.Push(stringValue.Get(index.Value));
+            return;
+        }
+
+        if (value is SExpressionValue sExpression)
+        {
+            context.Push(sExpression.Get(index.Value));
+            return;
+        }
+
+        throw new InvalidOperationException("Array, string or S-expression expected");
     }
 }

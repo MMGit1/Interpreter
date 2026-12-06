@@ -7,11 +7,26 @@ public sealed class Length : ICommand
 {
     public void Execute(Context context)
     {
-        if (context.Pop() is not ArrayValue array)
+        IValue value = context.Pop();
+
+        if (value is ArrayValue array)
         {
-            throw new InvalidOperationException("Array value expected");
+            context.Push(new IntegerValue(array.Length));
+            return;
         }
 
-        context.Push(new IntegerValue(array.Length));
+        if (value is StringValue stringValue)
+        {
+            context.Push(new IntegerValue(stringValue.Length));
+            return;
+        }
+
+        if (value is SExpressionValue sExpression)
+        {
+            context.Push(new IntegerValue(sExpression.Length));
+            return;
+        }
+
+        throw new InvalidOperationException("Array, string or S-expression expected");
     }
 }

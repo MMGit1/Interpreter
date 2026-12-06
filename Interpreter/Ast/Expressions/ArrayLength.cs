@@ -17,9 +17,14 @@ public sealed class ArrayLength(IExpression array) : IExpression
 
         if (value is StringValue stringValue)
         {
-            return new IntegerValue(stringValue.Value.Length);
+            return new IntegerValue(stringValue.Length);
         }
 
-        throw new InvalidValueTypeException("Array or string value expected");
+        if (value is SExpressionValue sExpressionValue)
+        {
+            return new IntegerValue(sExpressionValue.Length);
+        }
+
+        throw new InvalidValueTypeException("Array, string or S-expression expected");
     }
 }

@@ -1,9 +1,26 @@
+using VirtualMachine.Values;
+
 namespace VirtualMachine.Commands.BinaryOperators;
 
-public class Add : IntegerBinaryOperation
+public class Add : IBinaryOperation
 {
-    protected override int Apply(int left, int right)
+    public IValue Apply(IValue left, IValue right)
     {
-        return left + right;
+        if (left is IntegerValue leftInteger && right is IntegerValue rightInteger)
+        {
+            return new IntegerValue(leftInteger.Value + rightInteger.Value);
+        }
+
+        if (left is StringValue leftString && right is StringValue rightString)
+        {
+            return new StringValue(leftString.Value + rightString.Value);
+        }
+
+        if (left is ArrayValue leftArray && right is ArrayValue rightArray)
+        {
+            return leftArray.Concat(rightArray);
+        }
+
+        throw new InvalidOperationException("Two integers, strings or arrays expected");
     }
 }

@@ -14,11 +14,26 @@ public sealed class Set : ICommand
             throw new InvalidOperationException("Integer value expected");
         }
 
-        if (context.Pop() is not ArrayValue array)
+        IValue destination = context.Pop();
+
+        if (destination is ArrayValue array)
         {
-            throw new InvalidOperationException("Array value expected");
+            array.Set(index.Value, value);
+            return;
         }
 
-        array.Set(index.Value, value);
+        if (destination is StringValue stringValue)
+        {
+            stringValue.Set(index.Value, value);
+            return;
+        }
+
+        if (destination is SExpressionValue sExpression)
+        {
+            sExpression.Set(index.Value, value);
+            return;
+        }
+
+        throw new InvalidOperationException("Array, string or S-expression expected");
     }
 }

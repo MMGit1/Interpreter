@@ -806,6 +806,122 @@ public class InterpreterTests
         );
     }
 
+    [Theory]
+    [InlineData("-42", "-42")]
+    [InlineData("\"hello world\"", "hello world")]
+    [InlineData("'x'", "x")]
+    [InlineData("[]", "[]")]
+    [InlineData("[1, [2, 3], \"x\"]", "[1; [2; 3]; x]")]
+    [InlineData("Node(1, Nil)", "Node(1, Nil)")]
+    public void ReadSupportsComplexValues(string input, string expected)
+    {
+        const string json = """
+                            {
+                              "seq": {
+                                "left": { "read": "x" },
+                                "right": { "write": { "var": "x" } }
+                              }
+                            }
+                            """;
+
+        var output = Execute(json, input);
+
+        Assert.Equal($"{expected}{Environment.NewLine}", output);
+    }
+
+    [Theory]
+    [InlineData("\"abc\"", "axc", "3")]
+    [InlineData("Node(1, 2)", "Node(1, x)", "2")]
+    public void IndexedValuesCanBeChanged(string input, string expected, string length)
+    {
+        const string json = """
+                            {
+                              "seq": {
+                                "left": { "read": "value" },
+                                "right": {
+                                  "seq": {
+                                    "left": {
+                                      "set": {
+                                        "context": { "var": "value" },
+                                        "index": { "const": 1 },
+                                        "value": { "char": "x" }
+                                      }
+                                    },
+                                    "right": {
+                                      "seq": {
+                                        "left": { "write": { "var": "value" } },
+                                        "right": {
+                                          "seq": {
+                                            "left": {
+                                              "write": {
+                                                "index": {
+                                                  "array": { "var": "value" },
+                                                  "index": { "const": 1 }
+                                                }
+                                              }
+                                            },
+                                            "right": {
+                                              "write": { "length": { "var": "value" } }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                            """;
+
+        var output = Execute(json, input);
+
+        Assert.Equal(
+            $"{expected}{Environment.NewLine}x{Environment.NewLine}{length}{Environment.NewLine}",
+            output
+        );
+    }
+
+    [Fact]
+    public void ReadPreservesValuesOnSameLine()
+    {
+        const string json = """
+                            {
+                              "seq": {
+                                "left": { "read": "x" },
+                                "right": {
+                                  "seq": {
+                                    "left": { "read": "y" },
+                                    "right": {
+                                      "write": {
+                                        "binop": "+",
+                                        "left": { "var": "x" },
+                                        "right": { "var": "y" }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                            """;
+
+        var output = Execute(json, "2 3");
+
+        Assert.Equal($"5{Environment.NewLine}", output);
+    }
+
+    [Theory]
+    [InlineData("[1, 2")]
+    [InlineData("\"unclosed")]
+    [InlineData("Node(1,)")]
+    public void ReadRejectsInvalidInput(string input)
+    {
+        const string json = """
+                            { "read": "x" }
+                            """;
+
+        Assert.Throws<FormatException>(() => Execute(json, input));
+    }
+
     private static string Execute(
         string json,
         string input = "")

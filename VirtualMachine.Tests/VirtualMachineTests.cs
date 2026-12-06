@@ -195,6 +195,130 @@ public class ProgramExecutionTests
         );
     }
 
+    [Theory]
+    [InlineData("+", "ab", "cd", "abcd")]
+    [InlineData("<", "abc", "abd", "1")]
+    [InlineData("<=", "abc", "abc", "1")]
+    [InlineData(">", "abc", "abd", "0")]
+    [InlineData(">=", "abd", "abc", "1")]
+    [InlineData("==", "abc", "abc", "1")]
+    [InlineData("!=", "abc", "abd", "1")]
+    public void ExecuteSupportsStringBinaryOperations(
+        string operation,
+        string left,
+        string right,
+        string expected)
+    {
+        var source = $$"""
+                         [
+                           { "STRING": "{{left}}" },
+                           { "STRING": "{{right}}" },
+                           { "BINOP": "{{operation}}" },
+                           "WRITE"
+                         ]
+                         """;
+
+        var output = Execute(source);
+
+        AssertSingleLine(expected, output);
+    }
+
+    [Fact]
+    public void ExecuteConcatenatesArrays()
+    {
+        const string source = """
+                              [
+                                { "CONST": 1 },
+                                { "ARRAY": 1 },
+                                { "CONST": 2 },
+                                { "CONST": 3 },
+                                { "ARRAY": 2 },
+                                { "BINOP": "+" },
+                                "WRITE"
+                              ]
+                              """;
+
+        var output = Execute(source);
+
+        AssertSingleLine("[1; 2; 3]", output);
+    }
+
+    [Theory]
+    [InlineData("\"abc\"", "axc", "3")]
+    [InlineData("Node(1, 2)", "Node(1, x)", "2")]
+    public void ExecuteChangesStringAndSExpressionElements(
+        string input,
+        string expected,
+        string length)
+    {
+        const string source = """
+                              [
+                                "READ",
+                                { "ST": "value" },
+                                { "LD": "value" },
+                                { "CONST": 1 },
+                                { "STRING": "x" },
+                                "SET",
+                                { "LD": "value" },
+                                "WRITE",
+                                { "LD": "value" },
+                                { "CONST": 1 },
+                                "ELEM",
+                                "WRITE",
+                                { "LD": "value" },
+                                "LENGTH",
+                                "WRITE"
+                              ]
+                              """;
+
+        var output = Execute(source, input);
+
+        Assert.Equal(
+            $"{expected}{Environment.NewLine}x{Environment.NewLine}{length}{Environment.NewLine}",
+            output
+        );
+    }
+
+    [Theory]
+    [InlineData("\"hello world\"", "hello world")]
+    [InlineData("[1, [2, 3], Nil]", "[1; [2; 3]; Nil]")]
+    [InlineData("Node(1, \"x\")", "Node(1, x)")]
+    [InlineData("[]", "[]")]
+    public void ExecuteReadsComplexValues(string input, string expected)
+    {
+        const string source = """
+                              ["READ", "WRITE"]
+                              """;
+
+        var output = Execute(source, input);
+
+        AssertSingleLine(expected, output);
+    }
+
+    [Fact]
+    public void ExecuteReadsMultipleValuesOnSameLine()
+    {
+        const string source = """
+                              ["READ", "READ", { "BINOP": "+" }, "WRITE"]
+                              """;
+
+        var output = Execute(source, "2 3");
+
+        AssertSingleLine("5", output);
+    }
+
+    [Theory]
+    [InlineData("[1, 2")]
+    [InlineData("Node(1,)")]
+    public void ExecuteRejectsInvalidInput(string input)
+    {
+        const string source = """
+                              ["READ"]
+                              """;
+
+        Assert.Throws<FormatException>(() => Execute(source, input));
+    }
+
     private static string Execute(string source, string input = "")
     {
         using var inputReader = new StringReader(input);

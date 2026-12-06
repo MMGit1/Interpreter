@@ -206,6 +206,50 @@ public class CompilerTests
         Assert.IsType<CompilationResult.Failure>(result);
     }
 
+    [Fact]
+    public void CompileSupportsOperationsOnExtendedValues()
+    {
+        const string source = """
+                              {
+                                  text = "abc";
+                                  text[1] = 'x';
+                                  write(text + "d");
+                                  write(text[1]);
+                                  write(text.length);
+                                  write("abc" < "abd");
+                                  write([1, 2] + [3]);
+                                  node = Node(1, 2);
+                                  node[0] = 3;
+                                  write(node[0]);
+                                  write(node.length);
+                                  write(node);
+                              }
+                              """;
+
+        var output = CompileAndExecute(source);
+
+        Assert.Equal(
+            ["axcd", "x", "3", "1", "[1; 2; 3]", "3", "2", "Node(3, 2)"],
+            ReadLines(output)
+        );
+    }
+
+    [Fact]
+    public void CompileSupportsReadingComplexValues()
+    {
+        const string source = """
+                              {
+                                  read(value);
+                                  write(value[1][0]);
+                                  write(value.length);
+                              }
+                              """;
+
+        var output = CompileAndExecute(source, "Node(1, [2, 3])");
+
+        Assert.Equal(["2", "2"], ReadLines(output));
+    }
+
     private static global::Compiler.SourceCompiler CreateCompiler()
     {
         return new global::Compiler.SourceCompiler(

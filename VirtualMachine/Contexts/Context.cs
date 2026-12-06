@@ -1,4 +1,5 @@
 using VirtualMachine.Values;
+using VirtualMachine.Parsers.Values;
 
 namespace VirtualMachine.Contexts;
 
@@ -11,6 +12,8 @@ public class Context(
     private readonly Dictionary<string, IValue> _variables = new Dictionary<string, IValue>();
     
     private readonly Dictionary<string, int> _labels = new Dictionary<string, int>();
+
+    private readonly InputValueParser _inputParser = new(input);
 
     public int ProgramCounter { get; set; } = 0;
 
@@ -56,19 +59,7 @@ public class Context(
 
     public IValue ReadInput()
     {
-        var line = input.ReadLine();
-
-        if (line is null)
-        {
-            throw new InvalidOperationException("No input available");
-        }
-
-        if (!int.TryParse(line, out var result))
-        {
-            throw new FormatException($"'{line}' is not an integer");
-        }
-
-        return new IntegerValue(result);
+        return _inputParser.Read() ?? throw new InvalidOperationException("No input available");
     }
 
     public void Write(IValue value)

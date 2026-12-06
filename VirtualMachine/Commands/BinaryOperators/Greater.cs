@@ -1,9 +1,9 @@
 namespace VirtualMachine.Commands.BinaryOperators;
 
-public class Greater : IntegerBinaryOperation
+public class Greater : ComparisonBinaryOperation
 {
-    protected override int Apply(int left, int right)
+    protected override int Apply(int comparison)
     {
-        return left > right ? 1 : 0;
+        return comparison > 0 ? 1 : 0;
     }
 }

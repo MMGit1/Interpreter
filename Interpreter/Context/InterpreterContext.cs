@@ -1,5 +1,6 @@
 using Interpreter.Ast.Values;
 using Interpreter.Exceptions;
+using Interpreter.Parser.Values;
 
 namespace Interpreter.Context;
 
@@ -8,7 +9,7 @@ public class InterpreterContext(
     TextWriter output)
 {
     private readonly Dictionary<string, IValue> _variables = new();
-    private readonly Queue<string> _inputBuffer = new();
+    private readonly InputValueParser _inputParser = new(input);
 
     public IValue GetVariable(string name)
     {
@@ -27,24 +28,7 @@ public class InterpreterContext(
 
     public IValue ReadInput()
     {
-        while (_inputBuffer.Count == 0)
-        {
-            string? line = input.ReadLine();
-
-            if (line is null)
-            {
-                throw new NoInputException();
-            }
-
-            foreach (var token in line.Split(
-                         ' ',
-                         StringSplitOptions.RemoveEmptyEntries))
-            {
-                _inputBuffer.Enqueue(token);
-            }
-        }
-
-        return new IntegerValue(int.Parse(_inputBuffer.Dequeue()));
+        return _inputParser.Read() ?? throw new NoInputException();
     }
 
     public void WriteOutput(IValue value)

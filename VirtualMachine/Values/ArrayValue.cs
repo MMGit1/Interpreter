@@ -21,6 +21,11 @@ public sealed class ArrayValue(IReadOnlyList<IValue> elements) : IValue
         return new ArrayValue([value, .. _elements]);
     }
 
+    public ArrayValue Concat(ArrayValue array)
+    {
+        return new ArrayValue([.. _elements, .. array._elements]);
+    }
+
     public string Format()
     {
         return $"[{string.Join("; ", _elements.Select(element => element.Format()))}]";
