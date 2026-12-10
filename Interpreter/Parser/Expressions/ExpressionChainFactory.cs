@@ -16,6 +16,7 @@ public class ExpressionChainFactory(
             .AddNext(new ArrayElementAccessLink(parser))
             .AddNext(new ArrayLengthLink(parser))
             .AddNext(new SExpressionLink(parser))
+            .AddNext(new FunctionCallLink(parser))
             .AddNext(
                 new BinaryExpressionLink(
                     parser,

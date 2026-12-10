@@ -1,3 +1,5 @@
+using Interpreter.Ast.Expressions;
+using Interpreter.Ast.Statements;
 using Interpreter.Ast.Values;
 using Interpreter.Exceptions;
 using Interpreter.Parser.Values;
@@ -9,14 +11,15 @@ public class InterpreterContext(
     TextWriter output)
 {
     private readonly Dictionary<string, IValue> _variables = new();
-    private readonly Stack<Dictionary<string, IValue>> _scopes = new();
+    private readonly Stack<ScopeFrame> _scopes = new();
+    private int _callDepth;
     private readonly InputValueParser _inputParser = new(input);
 
     public IValue GetVariable(string name)
     {
         foreach (var scope in _scopes)
         {
-            if (scope.TryGetValue(name, out var localValue))
+            if (scope.Variables.TryGetValue(name, out var localValue))
             {
                 return localValue;
             }
@@ -34,24 +37,109 @@ public class InterpreterContext(
     {
         foreach (var scope in _scopes)
         {
-            if (scope.ContainsKey(name))
+            if (scope.Variables.ContainsKey(name))
             {
-                scope[name] = value;
+                scope.Variables[name] = value;
                 return;
             }
+        }
+
+        if (!_variables.ContainsKey(name) && _scopes.Any(scope => scope.RequiresDeclarations))
+        {
+            throw new UndefinedVariableException(name);
         }
 
         _variables[name] = value;
     }
 
-    public void EnterScope(Dictionary<string, IValue> bindings)
+    public void EnterScope(Dictionary<string, IValue> bindings, bool requiresDeclarations = false)
     {
-        _scopes.Push(bindings);
+        _scopes.Push(new ScopeFrame(bindings, requiresDeclarations));
+    }
+
+    public void DeclareVariable(string name)
+    {
+        if (!_scopes.Peek().Variables.TryAdd(name, new IntegerValue(0)))
+        {
+            throw new DuplicateDeclarationException(name);
+        }
+    }
+
+    public void DeclareFunction(FunctionDeclaration function)
+    {
+        if (function.Name == "write" || !_scopes.Peek().Functions.TryAdd(function.Name, function))
+        {
+            throw new DuplicateDeclarationException(function.Name);
+        }
+    }
+
+    public IValue CallFunction(string name, IReadOnlyList<IExpression> arguments)
+    {
+        FunctionDeclaration? function = null;
+
+        foreach (var scope in _scopes)
+        {
+            if (scope.Functions.TryGetValue(name, out function))
+            {
+                break;
+            }
+        }
+
+        if (function is null)
+        {
+            throw new UndefinedFunctionException(name);
+        }
+
+        if (function.Parameters.Count != arguments.Count)
+        {
+            throw new ArgumentCountException(name, function.Parameters.Count, arguments.Count);
+        }
+
+        var bindings = new Dictionary<string, IValue>();
+
+        for (int i = 0; i < arguments.Count; i++)
+        {
+            bindings.Add(function.Parameters[i], arguments[i].Evaluate(this));
+        }
+
+        EnterScope(bindings, true);
+        _callDepth++;
+
+        try
+        {
+            function.Body.Execute(this);
+            return new IntegerValue(0);
+        }
+        catch (ReturnException result)
+        {
+            return result.Value;
+        }
+        finally
+        {
+            _callDepth--;
+            LeaveScope();
+        }
+    }
+
+    public void EnsureInsideFunction()
+    {
+        if (_callDepth == 0)
+        {
+            throw new InvalidReturnException();
+        }
     }
 
     public void LeaveScope()
     {
         _scopes.Pop();
+    }
+
+    public void EnsureVariableCanBeAssigned(string name)
+    {
+        if (_scopes.Any(scope => scope.RequiresDeclarations))
+        {
+            GetVariable(name);
+        }
     }
 
     public IValue ReadInput()

@@ -1224,6 +1224,275 @@ public class InterpreterTests
         Assert.Equal($"{expected}{Environment.NewLine}", Execute(json, $"{left}\n{right}"));
     }
 
+    [Fact]
+    public void DeclaredVariablesAreInitializedAndShadowed()
+    {
+        const string json = """
+                            {
+                              "scope": {
+                                "decls": [{"name": "x", "spec": "var"}],
+                                "body": {
+                                  "seq": {
+                                    "left": {"write": {"var": "x"}},
+                                    "right": {
+                                      "seq": {
+                                        "left": {"assn": {"dst": "x", "src": {"const": 3}}},
+                                        "right": {
+                                          "seq": {
+                                            "left": {
+                                              "scope": {
+                                                "decls": [{"name": "x", "spec": "var"}],
+                                                "body": {"seq": {"left": {"assn": {"dst": "x", "src": {"const": 8}}}, "right": {"write": {"var": "x"}}}}
+                                              }
+                                            },
+                                            "right": {"write": {"var": "x"}}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                            """;
+
+        Assert.Equal($"0{Environment.NewLine}8{Environment.NewLine}3{Environment.NewLine}", Execute(json));
+    }
+
+    [Fact]
+    public void RecursiveFunctionReturnsFactorial()
+    {
+        const string json = """
+                            {
+                              "scope": {
+                                "decls": [
+                                  {
+                                    "name": "fact",
+                                    "spec": {
+                                      "fun": {
+                                        "args": ["n"],
+                                        "body": {
+                                          "if": {
+                                            "cond": {"binop": "<=", "left": {"var": "n"}, "right": {"const": 1}},
+                                            "then": {"return": {"expr": {"const": 1}}},
+                                            "else": {
+                                              "return": {
+                                                "expr": {
+                                                  "binop": "*",
+                                                  "left": {"var": "n"},
+                                                  "right": {"call": {"fun": "fact", "args": [{"binop": "-", "left": {"var": "n"}, "right": {"const": 1}}]}}
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                ],
+                                "body": {"write": {"call": {"fun": "fact", "args": [{"const": 5}]}}}
+                              }
+                            }
+                            """;
+
+        Assert.Equal($"120{Environment.NewLine}", Execute(json));
+    }
+
+    [Fact]
+    public void FunctionUsesActiveCallerScope()
+    {
+        const string json = """
+                            {
+                              "scope": {
+                                "decls": [
+                                  {"name": "x", "spec": "var"},
+                                  {"name": "get", "spec": {"fun": {"args": [], "body": {"return": {"expr": {"var": "x"}}}}}},
+                                  {
+                                    "name": "outer",
+                                    "spec": {"fun": {"args": ["x"], "body": {"return": {"expr": {"call": {"fun": "get", "args": []}}}}}}
+                                  }
+                                ],
+                                "body": {
+                                  "seq": {
+                                    "left": {"assn": {"dst": "x", "src": {"const": 7}}},
+                                    "right": {
+                                      "seq": {
+                                        "left": {"write": {"call": {"fun": "outer", "args": [{"const": 42}]}}},
+                                        "right": {"write": {"call": {"fun": "get", "args": []}}}
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                            """;
+
+        Assert.Equal($"42{Environment.NewLine}7{Environment.NewLine}", Execute(json));
+    }
+
+    [Fact]
+    public void NestedFunctionUsesLocalVariables()
+    {
+        const string json = """
+                            {
+                              "scope": {
+                                "decls": [
+                                  {
+                                    "name": "outer",
+                                    "spec": {
+                                      "fun": {
+                                        "args": ["n"],
+                                        "body": {
+                                          "scope": {
+                                            "decls": [
+                                              {
+                                                "name": "inner",
+                                                "spec": {
+                                                  "fun": {
+                                                    "args": [],
+                                                    "body": {"return": {"expr": {"binop": "+", "left": {"var": "n"}, "right": {"const": 2}}}}
+                                                  }
+                                                }
+                                              }
+                                            ],
+                                            "body": {"return": {"expr": {"call": {"fun": "inner", "args": []}}}}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                ],
+                                "body": {"write": {"call": {"fun": "outer", "args": [{"const": 8}]}}}
+                              }
+                            }
+                            """;
+
+        Assert.Equal($"10{Environment.NewLine}", Execute(json));
+    }
+
+    [Fact]
+    public void ReturnUnwindsLoopAndSwitchScopes()
+    {
+        const string json = """
+                            {
+                              "scope": {
+                                "decls": [
+                                  {"name": "x", "spec": "var"},
+                                  {
+                                    "name": "run",
+                                    "spec": {
+                                      "fun": {
+                                        "args": [],
+                                        "body": {
+                                          "while": {
+                                            "cond": {"const": 1},
+                                            "body": {
+                                              "scope": {
+                                                "decls": [{"name": "y", "spec": "var"}],
+                                                "body": {
+                                                  "switch": {
+                                                    "scrutinee": {"const": 9},
+                                                    "branches": [
+                                                      {
+                                                        "pattern": {"bind": {"name": "x", "pattern": {"wildcard": []}}},
+                                                        "branch": {"return": {"expr": {"var": "x"}}}
+                                                      }
+                                                    ]
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                ],
+                                "body": {
+                                  "seq": {
+                                    "left": {"assn": {"dst": "x", "src": {"const": 4}}},
+                                    "right": {"seq": {"left": {"write": {"call": {"fun": "run", "args": []}}}, "right": {"write": {"var": "x"}}}}
+                                  }
+                                }
+                              }
+                            }
+                            """;
+
+        Assert.Equal($"9{Environment.NewLine}4{Environment.NewLine}", Execute(json));
+    }
+
+    [Fact]
+    public void CallStatementAndEmptyReturn()
+    {
+        const string json = """
+                            {
+                              "scope": {
+                                "decls": [
+                                  {"name": "x", "spec": "var"},
+                                  {
+                                    "name": "set",
+                                    "spec": {
+                                      "fun": {
+                                        "args": [],
+                                        "body": {
+                                          "seq": {
+                                            "left": {"assn": {"dst": "x", "src": {"const": 6}}},
+                                            "right": {"seq": {"left": {"return": ""}, "right": {"assn": {"dst": "x", "src": {"const": 99}}}}}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  {"name": "empty", "spec": {"fun": {"args": [], "body": "skip"}}}
+                                ],
+                                "body": {
+                                  "seq": {
+                                    "left": {"call": {"fun": "set", "args": []}},
+                                    "right": {
+                                      "seq": {
+                                        "left": {"write": {"var": "x"}},
+                                        "right": {
+                                          "seq": {
+                                            "left": {"write": {"call": {"fun": "set", "args": []}}},
+                                            "right": {"write": {"call": {"fun": "empty", "args": []}}}
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                            """;
+
+        Assert.Equal($"6{Environment.NewLine}0{Environment.NewLine}0{Environment.NewLine}", Execute(json));
+    }
+
+    [Fact]
+    public void DuplicateVariableDeclarationFails()
+    {
+        const string json = """
+                            {"scope": {"decls": [{"name": "x", "spec": "var"}, {"name": "x", "spec": "var"}], "body": "skip"}}
+                            """;
+
+        Assert.Throws<DuplicateDeclarationException>(() => Execute(json));
+    }
+
+    [Fact]
+    public void WrongArgumentCountFails()
+    {
+        const string json = """
+                            {
+                              "scope": {
+                                "decls": [{"name": "f", "spec": {"fun": {"args": ["x"], "body": "skip"}}}],
+                                "body": {"call": {"fun": "f", "args": []}}
+                              }
+                            }
+                            """;
+
+        Assert.Throws<ArgumentCountException>(() => Execute(json));
+    }
+
     private static string Execute(
         string json,
         string input = "")
