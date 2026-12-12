@@ -284,7 +284,7 @@ public sealed class SourceParser(
 
         if (IsCharacter(Current.Text))
         {
-            return new LiteralPatternNode(new StringNode(ParseCharacter(Advance().Text)));
+            return new LiteralPatternNode(new StringNode(ParseCharacter(Advance())));
         }
 
         if (IsUpperIdentifier(Current.Text))
@@ -527,7 +527,7 @@ public sealed class SourceParser(
 
         if (IsCharacter(Current.Text))
         {
-            string characterValue = ParseCharacter(Advance().Text);
+            string characterValue = ParseCharacter(Advance());
 
             return new StringNode(characterValue);
         }
@@ -675,11 +675,11 @@ public sealed class SourceParser(
         return text.Length >= 3 && text[0] == '\'' && text[^1] == '\'';
     }
 
-    private static string ParseCharacter(string text)
+    private static string ParseCharacter(Token token)
     {
-        string value = text[1..^1];
+        string value = token.Text[1..^1];
 
-        return value switch
+        string character = value switch
         {
             "\\n" => "\n",
             "\\r" => "\r",
@@ -688,6 +688,13 @@ public sealed class SourceParser(
             "\\\\" => "\\",
             _ => value
         };
+
+        if (character.Length != 1)
+        {
+            throw new ParseException($"Character value must contain one character at ({token.Line}:{token.Column})");
+        }
+
+        return character;
     }
 
     private static bool IsUpperIdentifier(string text)

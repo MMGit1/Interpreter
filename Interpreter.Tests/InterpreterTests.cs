@@ -1493,6 +1493,40 @@ public class InterpreterTests
         Assert.Throws<ArgumentCountException>(() => Execute(json));
     }
 
+    [Fact]
+    public void ElementAssignmentEvaluatesIndexBeforeValue()
+    {
+        const string json = """
+                            {
+                              "scope": {
+                                "decls": [
+                                  {"name": "a", "spec": "var"},
+                                  {"name": "i", "spec": "var"},
+                                  {"name": "next", "spec": {"fun": {"args": [], "body": {
+                                    "seq": {
+                                      "left": {"assn": {"dst": "i", "src": {"const": 1}}},
+                                      "right": {"return": {"expr": {"var": "i"}}}
+                                    }
+                                  }}}}
+                                ],
+                                "body": {"seq": {
+                                  "left": {"read": "a"},
+                                  "right": {"seq": {
+                                    "left": {"set": {
+                                      "context": {"var": "a"},
+                                      "index": {"call": {"fun": "next", "args": []}},
+                                      "value": {"var": "i"}
+                                    }},
+                                    "right": {"write": {"index": {"array": {"var": "a"}, "index": {"const": 1}}}}
+                                  }}
+                                }}
+                              }
+                            }
+                            """;
+
+        Assert.Equal($"1{Environment.NewLine}", Execute(json, "[0, 0]"));
+    }
+
     private static string Execute(
         string json,
         string input = "")

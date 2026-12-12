@@ -535,6 +535,12 @@ public class CompilerTests
         Assert.IsType<CompilationResult.Failure>(CreateCompiler().Compile(source));
     }
 
+    [Fact]
+    public void CompileRejectsMultipleCharactersInLiteral()
+    {
+        Assert.IsType<CompilationResult.Failure>(CreateCompiler().Compile("{ write('abc'); }"));
+    }
+
     private static global::Compiler.SourceCompiler CreateCompiler()
     {
         return new global::Compiler.SourceCompiler(

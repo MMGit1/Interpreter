@@ -4,8 +4,11 @@ namespace VirtualMachine.Commands;
 
 public sealed class Begin(int argumentCount, int localCount) : ICommand
 {
+    public int ArgumentCount { get; } = argumentCount;
+    public int LocalCount { get; } = localCount;
+
     public void Execute(Context context)
     {
-        context.Begin(argumentCount, localCount);
+        context.Begin(ArgumentCount, LocalCount);
     }
 }

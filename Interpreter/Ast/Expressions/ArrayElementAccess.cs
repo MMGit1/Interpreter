@@ -28,25 +28,27 @@ public sealed class ArrayElementAccess(IExpression array, IExpression index) : I
         throw new InvalidValueTypeException("Array, string or S-expression expected");
     }
 
-    public void SetValue(InterpreterContext context, IValue value)
+    public void SetValue(InterpreterContext context, IExpression source)
     {
         IValue destination = array.Evaluate(context);
+        int position = GetIndex(context);
+        IValue value = source.Evaluate(context);
 
         if (destination is ArrayValue arrayValue)
         {
-            arrayValue.Set(GetIndex(context), value);
+            arrayValue.Set(position, value);
             return;
         }
 
         if (destination is StringValue stringValue)
         {
-            stringValue.Set(GetIndex(context), value);
+            stringValue.Set(position, value);
             return;
         }
 
         if (destination is SExpressionValue sExpressionValue)
         {
-            sExpressionValue.Set(GetIndex(context), value);
+            sExpressionValue.Set(position, value);
             return;
         }
 

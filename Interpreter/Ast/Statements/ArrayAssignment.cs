@@ -7,6 +7,6 @@ public sealed class ArrayAssignment(ArrayElementAccess destination, IExpression 
 {
     public void Execute(InterpreterContext context)
     {
-        destination.SetValue(context, source.Evaluate(context));
+        destination.SetValue(context, source);
     }
 }

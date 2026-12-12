@@ -4,6 +4,8 @@ namespace VirtualMachine.Commands;
 
 public class Store(VariableLocation location) : ICommand
 {
+    public VariableLocation Location { get; } = location;
+
     public Store(string name) : this(new VariableLocation.Legacy(name))
     {
     }
@@ -11,7 +13,7 @@ public class Store(VariableLocation location) : ICommand
     public void Execute(Context context)
     {
         var variable = context.Pop();
-        
-        context.SetVariable(location, variable);
+
+        context.SetVariable(Location, variable);
     }
 }
