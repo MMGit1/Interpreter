@@ -80,6 +80,22 @@ public class ProgramParser(
         var property = properties[0];
         var tokens = new List<string> { property.Name };
 
+        if ((property.Name is "LD" or "ST") && property.Value.ValueKind == JsonValueKind.Array)
+        {
+            var location = property.Value.EnumerateArray().ToArray();
+
+            if (location.Length != 2 || location[0].ValueKind != JsonValueKind.String ||
+                (location[0].GetString() switch
+                {
+                    "Glob" => location[1].ValueKind != JsonValueKind.String,
+                    "Loc" or "Arg" => location[1].ValueKind != JsonValueKind.Number,
+                    _ => true
+                }))
+            {
+                return new TokenResult.Failure("Invalid variable location");
+            }
+        }
+
         if (property.Value.ValueKind == JsonValueKind.String)
         {
             tokens.Add(property.Value.GetString()!);

@@ -9,11 +9,16 @@ public class VirtualMachine
     {
         RegisterLabels(commands, context);
 
-        while (context.ProgramCounter < commands.Count)
+        while (!context.Halted && context.ProgramCounter < commands.Count)
         {
             var command = commands[context.ProgramCounter];
             context.ProgramCounter++;
             command.Execute(context);
+        }
+
+        if (context.HasOpenFrames)
+        {
+            throw new InvalidOperationException("Unclosed function frame");
         }
 
         if (context.HasOpenScopes)
@@ -31,6 +36,11 @@ public class VirtualMachine
             if (commands[index] is Label label)
             {
                 context.SetLabel(label.Name, index);
+
+                if (index + 1 < commands.Count && commands[index + 1] is Begin)
+                {
+                    context.SetFunctionEntry(label.Name, index + 1);
+                }
             }
         }
     }

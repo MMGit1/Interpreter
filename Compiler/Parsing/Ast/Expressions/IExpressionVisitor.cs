@@ -10,4 +10,5 @@ public interface IExpressionVisitor
     void Visit(SExpressionNode node);
     void Visit(VariableNode node);
     void Visit(BinaryNode node);
+    void Visit(FunctionCallNode node);
 }

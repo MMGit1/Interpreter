@@ -449,6 +449,92 @@ public class CompilerTests
         AssertSingleLine(expected, CompileAndExecute(source, input));
     }
 
+    [Fact]
+    public void CompileSupportsRecursiveFunctions()
+    {
+        const string source = """
+                              {
+                                  fun factorial(n) {
+                                      var next;
+                                      if (n <= 1) return 1;
+                                      next = n - 1;
+                                      return n * factorial(next);
+                                  }
+                                  write(factorial(5));
+                              }
+                              """;
+
+        AssertSingleLine("120", CompileAndExecute(source));
+    }
+
+    [Fact]
+    public void CompileSupportsNestedFunctionsAndLocalScopes()
+    {
+        const string source = """
+                              {
+                                  var x = 10;
+                                  fun outer(n) {
+                                      var x = n;
+                                      fun inner(a) { return a + 1; }
+                                      {
+                                          var x = 2;
+                                          write(inner(x));
+                                      }
+                                      return x;
+                                  }
+                                  write(outer(7));
+                                  write(x);
+                              }
+                              """;
+
+        Assert.Equal(["3", "7", "10"], ReadLines(CompileAndExecute(source)));
+    }
+
+    [Fact]
+    public void CompileEvaluatesArgumentsInOrder()
+    {
+        const string source = """
+                              {
+                                  var counter;
+                                  fun next() { counter += 1; return counter; }
+                                  fun difference(a, b) { return a - b; }
+                                  next();
+                                  write(difference(next(), next()));
+                                  write(counter);
+                              }
+                              """;
+
+        Assert.Equal(["-1", "3"], ReadLines(CompileAndExecute(source)));
+    }
+
+    [Fact]
+    public void CompileReturnsFromSwitchInsideFunction()
+    {
+        const string source = """
+                              {
+                                  fun first(value) {
+                                      switch (value) {
+                                          case [x, _] -> return x
+                                        | case _ -> return
+                                      }
+                                  }
+                                  write(first([4, 5]));
+                                  write(first(0));
+                              }
+                              """;
+
+        Assert.Equal(["4", "0"], ReadLines(CompileAndExecute(source)));
+    }
+
+    [Theory]
+    [InlineData("{ fun outer(n) { fun inner() { return n; } return inner(); } write(outer(1)); }")]
+    [InlineData("{ fun f(x) { return x; } write(f()); }")]
+    [InlineData("{ return 1; }")]
+    public void CompileRejectsInvalidFunctionUsage(string source)
+    {
+        Assert.IsType<CompilationResult.Failure>(CreateCompiler().Compile(source));
+    }
+
     private static global::Compiler.SourceCompiler CreateCompiler()
     {
         return new global::Compiler.SourceCompiler(

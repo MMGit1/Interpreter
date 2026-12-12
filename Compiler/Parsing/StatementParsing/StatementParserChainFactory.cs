@@ -28,6 +28,15 @@ public sealed class StatementParserChainFactory : IStatementParserChainFactory
                 parser => parser.IsCurrent("switch"),
                 parser => parser.ParseSwitch()))
             .AddNext(new StatementParserLink(
+                parser => parser.IsCurrent("var"),
+                parser => parser.ParseVariableDeclaration()))
+            .AddNext(new StatementParserLink(
+                parser => parser.IsCurrent("fun"),
+                parser => parser.ParseFunctionDeclaration()))
+            .AddNext(new StatementParserLink(
+                parser => parser.IsCurrent("return"),
+                parser => parser.ParseReturn()))
+            .AddNext(new StatementParserLink(
                 parser => parser.IsCurrent("skip"),
                 parser => parser.ParseSkip()))
             .AddNext(new StatementParserLink(

@@ -12,8 +12,10 @@ public class LoadParserLink : BaseCommandParserLink
             return Next(current);
         }
 
-        return current.MoveNext()
-            ? new CommandParsingResult.Success(new Load(current.Current))
-            : new CommandParsingResult.Failure("LD requires a variable name");
+        var location = LocationParser.Parse(current);
+
+        return location is not null
+            ? new CommandParsingResult.Success(new Load(location))
+            : new CommandParsingResult.Failure("LD requires a variable name or location");
     }
 }

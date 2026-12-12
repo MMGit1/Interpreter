@@ -42,18 +42,29 @@ public sealed class SourceParser(
     private IReadOnlyList<IStatementNode> ParseStatements()
     {
         var statements = new List<IStatementNode>();
-        do
-        {
-            statements.Add(ParseStatement());
-        }
+        bool allowDeclaration = true;
 
-        while (!Check("}"));
+        while (!Check("}"))
+        {
+            var statement = ParseStatement(allowDeclaration);
+            statements.Add(statement);
+
+            if (statement is not (VariableDeclarationNode or FunctionDeclarationNode))
+            {
+                allowDeclaration = false;
+            }
+        }
 
         return statements;
     }
 
-    private IStatementNode ParseStatement()
+    private IStatementNode ParseStatement(bool allowDeclaration = false)
     {
+        if (!allowDeclaration && (Check("var") || Check("fun")))
+        {
+            throw Error("Declarations must be at the beginning of a block");
+        }
+
         if (_statementParserChain.TryParse(this, out var statement))
         {
             return statement!;
@@ -103,8 +114,20 @@ public sealed class SourceParser(
 
     public IStatementNode ParseAssignmentOrElementAssignment(bool optionalSemicolon)
     {
-        var destination = new VariableNode(ConsumeIdentifier());
-        var access = ParsePostfix(destination);
+        var name = ConsumeIdentifier();
+
+        if (Check("("))
+        {
+            var call = ParseFunctionCall(name);
+            if (optionalSemicolon)
+            {
+                OptionalSemicolon();
+            }
+
+            return new CallNode(call);
+        }
+
+        var access = ParsePostfix(new VariableNode(name));
 
         if (!_operatorCatalog.TryGetAssignment(Current.Text, out var operation))
         {
@@ -152,11 +175,11 @@ public sealed class SourceParser(
     {
         Advance();
         Consume("(", "'(' expected");
-        var initialization = ParseAssignment(false);
+        var initialization = ParseAssignmentOrElementAssignment(false);
         Consume(";", "';' expected");
         var condition = ParseExpression();
         Consume(";", "';' expected");
-        var update = ParseAssignment(false);
+        var update = ParseAssignmentOrElementAssignment(false);
         Consume(")", "')' expected");
 
         return new ForNode(initialization, condition, update, ParseStatement());
@@ -315,6 +338,75 @@ public sealed class SourceParser(
         return patterns;
     }
 
+    public VariableDeclarationNode ParseVariableDeclaration()
+    {
+        Advance();
+        var variables = new List<(string Name, IExpressionNode? Initializer)>();
+
+        do
+        {
+            var name = ConsumeIdentifier();
+            var initializer = Match("=") ? ParseExpression() : null;
+            variables.Add((name, initializer));
+        }
+        while (Match(","));
+
+        Consume(";", "';' expected");
+        return new VariableDeclarationNode(variables);
+    }
+
+    public FunctionDeclarationNode ParseFunctionDeclaration()
+    {
+        Advance();
+        var name = ConsumeIdentifier();
+        Consume("(", "'(' expected");
+        var parameters = new List<string>();
+
+        if (!Check(")"))
+        {
+            do
+            {
+                parameters.Add(ConsumeIdentifier());
+            }
+            while (Match(","));
+        }
+
+        Consume(")", "')' expected");
+        Consume("{", "'{' expected");
+        var body = new BlockNode(ParseStatements());
+        Consume("}", "'}' expected");
+        OptionalSemicolon();
+        return new FunctionDeclarationNode(name, parameters, body);
+    }
+
+    public ReturnNode ParseReturn()
+    {
+        Advance();
+        var expression = Check(";") || Check("}") || Check("|")
+            ? null
+            : ParseExpression();
+        OptionalSemicolon();
+        return new ReturnNode(expression);
+    }
+
+    private FunctionCallNode ParseFunctionCall(string name)
+    {
+        Consume("(", "'(' expected");
+        var arguments = new List<IExpressionNode>();
+
+        if (!Check(")"))
+        {
+            do
+            {
+                arguments.Add(ParseExpression());
+            }
+            while (Match(","));
+        }
+
+        Consume(")", "')' expected");
+        return new FunctionCallNode(name, arguments);
+    }
+
     public SkipNode ParseSkip()
     {
         Advance();
@@ -417,7 +509,8 @@ public sealed class SourceParser(
 
         if (IsIdentifier(Current.Text))
         {
-            return new VariableNode(Advance().Text);
+            var name = Advance().Text;
+            return Check("(") ? ParseFunctionCall(name) : new VariableNode(name);
         }
 
         if (IsUpperIdentifier(Current.Text))

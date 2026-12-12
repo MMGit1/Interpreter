@@ -399,6 +399,27 @@ public class ProgramExecutionTests
         AssertSingleLine(expected, Execute("[\"READ\",\"WRITE\"]", input));
     }
 
+    [Fact]
+    public void ExecuteRestoresCallerFrameAndOperandStack()
+    {
+        const string source = """
+                              [
+                                { "BEGIN": [0, 1] },
+                                { "CONST": 9 }, { "ST": ["Loc", 0] },
+                                { "CONST": 10 },
+                                { "CONST": 3 }, { "CONST": 7 },
+                                { "CALL": "difference" }, { "BINOP": "+" }, "WRITE",
+                                { "LD": ["Loc", 0] }, "WRITE", "END",
+                                { "LABEL": "difference" }, { "BEGIN": [2, 1] },
+                                { "LD": ["Arg", 0] }, { "LD": ["Arg", 1] },
+                                { "BINOP": "-" }, { "ST": ["Loc", 0] },
+                                { "LD": ["Loc", 0] }, "END"
+                              ]
+                              """;
+
+        Assert.Equal(["14", "9"], Execute(source).Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries));
+    }
+
     private static string Execute(string source, string input = "")
     {
         using var inputReader = new StringReader(input);

@@ -7,13 +7,15 @@ public class StoreParserLink : BaseCommandParserLink
 {
     public override CommandParsingResult Parse(IEnumerator<string> current)
     {
-        if (current.Current == "ST")
+        if (current.Current != "ST")
         {
-            return current.MoveNext()
-                ? new CommandParsingResult.Success(new Store(current.Current))
-                : new CommandParsingResult.Failure("ST requires a variable name");
+            return Next(current);
         }
-        
-        return Next(current);
+
+        var location = LocationParser.Parse(current);
+
+        return location is not null
+            ? new CommandParsingResult.Success(new Store(location))
+            : new CommandParsingResult.Failure("ST requires a variable name or location");
     }
 }
