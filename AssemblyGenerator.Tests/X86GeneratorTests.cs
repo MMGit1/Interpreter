@@ -55,13 +55,93 @@ public class X86GeneratorTests
         Assert.Contains("mov DWORD PTR [rip + .Lglobal0], eax", assembly);
     }
 
+    [Fact]
+    public void GenerateIntegerInputAndOutput()
+    {
+        var assembly = Assert.IsType<AssemblyGenerationResult.Success>(Generate("""
+            ["READ", {"ST":"x"}, {"LD":"x"}, "WRITE"]
+            """)).Assembly;
+
+        Assert.Contains("call scanf@PLT", assembly);
+        Assert.Contains("call printf@PLT", assembly);
+        Assert.Contains(".asciz \"%d\\n\"", assembly);
+    }
+
+    [Fact]
+    public void GenerateRecursiveFunction()
+    {
+        var assembly = CompileAndGenerate("""
+                                          {
+                                              fun factorial(n) {
+                                                  if (n <= 1) return 1;
+                                                  return n * factorial(n - 1);
+                                              }
+                                              write(factorial(5));
+                                          }
+                                          """);
+
+        Assert.Contains("DWORD PTR [rbp + 16]", assembly);
+        Assert.Contains("setle al", assembly);
+        Assert.Contains("jz .Llabel", assembly);
+        Assert.Contains("call .Llabel", assembly);
+        Assert.Contains("pop rax\n    leave\n    ret", assembly.Replace("\r\n", "\n"));
+    }
+
+    [Fact]
+    public void GenerateCallsWithMultipleArgumentsAndLocalVariables()
+    {
+        var assembly = CompileAndGenerate("""
+                                          {
+                                              fun difference(a, b) {
+                                                  var result = a - b;
+                                                  return result;
+                                              }
+                                              write(10 + difference(3, 5));
+                                              difference(1, 2);
+                                          }
+                                          """);
+
+        Assert.Contains("DWORD PTR [rbp + 24]", assembly);
+        Assert.Contains("DWORD PTR [rbp - 8]", assembly);
+        Assert.Contains("mov rax, QWORD PTR [rsp + 8]", assembly);
+        Assert.Contains("add rsp, 24", assembly);
+    }
+
+    [Fact]
+    public void GenerateLoopAndComparisons()
+    {
+        var assembly = CompileAndGenerate("""
+                                          {
+                                              var i = 3;
+                                              while (i > 0) {
+                                                  write(i);
+                                                  i -= 1;
+                                              }
+                                          }
+                                          """);
+
+        Assert.Contains("setg al", assembly);
+        Assert.Contains("jnz .Llabel", assembly);
+    }
+
     [Theory]
-    [InlineData("[\"READ\"]")]
+    [InlineData("[{\"STRING\":\"abc\"}]")]
     [InlineData("[{\"BINOP\":\"+\"}]")]
     [InlineData("[{\"CONST\":1}]")]
+    [InlineData("[{\"CALL\":\"missing\"}]")]
+    [InlineData("[{\"CONST\":1},{\"JZ\":\"end\"},{\"CONST\":2},{\"LABEL\":\"end\"},\"END\"]")]
     public void RejectUnsupportedOrInvalidPrograms(string source)
     {
         Assert.IsType<AssemblyGenerationResult.Failure>(Generate(source));
+    }
+
+    private static string CompileAndGenerate(string source)
+    {
+        var compiler = new global::Compiler.SourceCompiler(
+            new Tokenizer(), new ParserFactory().Create(), new CodeGenerator());
+        var result = compiler.Compile(source);
+        var program = Assert.IsType<CompilationResult.Success>(result).Program;
+        return Assert.IsType<AssemblyGenerationResult.Success>(Generate(program.ToJson())).Assembly;
     }
 
     private static AssemblyGenerationResult Generate(string source)

@@ -5,6 +5,8 @@ namespace VirtualMachine.Commands;
 
 public sealed class JumpIfZero(string label) : ICommand
 {
+    public string Label { get; } = label;
+
     public void Execute(Context context)
     {
         if (context.Pop() is not IntegerValue value)
@@ -14,7 +16,7 @@ public sealed class JumpIfZero(string label) : ICommand
 
         if (value.Value == 0)
         {
-            context.ProgramCounter = context.GetLabel(label);
+            context.ProgramCounter = context.GetLabel(Label);
         }
     }
 }
